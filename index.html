@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Senkronize İçerik, Sesli Konuşma ve Arama Odası</title>
+    <script src="/socket.io/socket.io.js"></script> 
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+
+        :root {
+            --primary-color: #795548; /* Kahverengi Tonu */
+            --secondary-color: #FFC107; /* Sarı Tonu */
+            --background-gradient: linear-gradient(135deg, #EFEBE9, #D7CCC8); 
+            --chat-bg: #FFFFFF;
+            --sidebar-bg: #F5F5F5; 
+            --shadow-deep: 0 10px 30px rgba(0, 0, 0, 0.15);
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: var(--background-gradient); 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: #333;
+        }
+
+        .screen {
+            width: 95%;
+            max-width: 1100px; 
+            background-color: var(--chat-bg);
+            box-shadow: var(--shadow-deep);
+            border-radius: 20px;
+            overflow: hidden; 
+            display: none;
+            flex-direction: column; 
+        }
+
+        .screen.active {
+            display: flex;
+        }
+
+        /* Giriş Ekranı */
+        #username-screen { text-align: center; padding: 60px 40px; }
+        #username-screen h1 { color: var(--primary-color); margin-bottom: 35px; font-weight: 700; }
+        #username-input { 
+            width: 80%; 
+            padding: 15px; 
+            margin-bottom: 20px; 
+            border-radius: 10px; 
+            border: 2px solid #ddd; 
+            font-size: 16px; 
+            box-sizing: border-box; 
+        }
+        #join-room-button { 
+            width: 80%; 
+            padding: 15px; 
+            background-color: var(--primary-color); 
+            color: white; 
+            border: none; 
+            border-radius: 10px; 
+            cursor: pointer; 
+            font-size: 18px; 
+            font-weight: 600;
+        }
+
+        /* Ana Oda Düzeni */
+        .room-container { display: flex; height: 700px; box-sizing: border-box; }
+        .room-main { 
+            flex-grow: 1; 
+            display: flex; 
+            flex-direction: column; 
+            padding: 25px; 
+            background-color: var(--chat-bg); 
+            position: relative;
+        }
+        .content-container {
+            margin-bottom: 20px;
+            background: #000;
+            aspect-ratio: 16 / 9;
+            width: 100%;
+            border-radius: 10px;
+            overflow: hidden; 
+            position: relative; 
+        }
+
+        /* Video/Iframe */
+        #player, #web-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: none; 
+        }
+        #player.active, #web-iframe.active {
+            display: block;
+        }
+
+        /* Kontroller ve Sekmeler */
+        .tab-button {
+            padding: 10px 15px; 
+            border: none; 
+            background: #eee; 
+            cursor: pointer; 
+            border-radius: 5px 5px 0 0; 
+            font-weight: 600;
+            transition: background-color 0.3s;
+        }
+        .tab-button.active {
+            background: #fff;
+            border-bottom: 3px solid var(--primary-color);
+        }
+        .media-controls-container {
+             margin-bottom: 20px;
+        }
+        #video-url-input, #search-input {
+            width: 100%; 
+            padding: 12px; 
+            border: 1px solid #ddd; 
+            border-radius: 8px; 
+            box-sizing: border-box; 
+            margin-bottom: 10px;
+        }
+        #load-video-button {
+            width: 100%; 
+            padding: 12px; 
+            background-color: #E53935; 
+            color: white; 
+            border: none; 
+            border-radius: 8px; 
+            font-weight: 600;
+        }
+        #search-form div {
+            display: flex;
+        }
+        #search-form input {
+            flex-grow: 1; 
+            border-radius: 8px 0 0 8px !important;
+            margin-bottom: 0;
+            border-right: none;
+        }
+        #search-button {
+            padding: 12px 20px; 
+            background-color: var(--secondary-color); 
+            color: #333; 
+            border: none; 
+            cursor: pointer; 
+            font-weight: 600;
+            border-radius: 0 8px 8px 0;
+        }
+
+        /* Ses Kontrolleri */
+        .voice-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+            border-top: 1px solid #eee;
+        }
+        .mic-btn {
+            padding: 10px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.3s;
+        }
+        #mic-toggle {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+        }
+        #mic-toggle.muted {
+            background-color: #F44336;
+        }
+
+        /* Kullanıcı Listesi */
+        .users-sidebar { 
+            width: 280px; 
+            background-color: var(--sidebar-bg); 
+            padding: 25px; 
+            border-left: 1px solid #E0E0E0; 
+            display: flex; 
+            flex-direction: column; 
+            box-sizing: border-box; 
+            overflow-y: hidden;
+        }
+        .users-sidebar h3 { 
+            color: var(--primary-color); 
+            margin-top: 0; 
+            margin-bottom: 25px; 
+            font-size: 1.3em; 
+            font-weight: 600;
+            border-bottom: 2px solid var(--secondary-color); 
+            padding-bottom: 12px; 
+        }
+        #users-list { list-style: none; padding: 0; margin: 0; flex-grow: 1; overflow-y: auto; }
+        #users-list li { 
+            padding: 10px 15px; 
+            margin-bottom: 5px;
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            display: flex; 
+            align-items: center; 
+        }
+        .user-dot { 
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background-color: #4CAF50; 
+            border-radius: 50%;
+            margin-right: 15px;
+        }
+
+        /* Gizli Ses Elemanları */
+        .remote-audio-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            visibility: hidden;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="username-screen" class="screen active">
+        <h1>Odaya Giriş</h1>
+        <p>Lütfen mikrofon izni vermeye hazır olun.</p>
+        <input type="text" id="username-input" placeholder="Kullanıcı Adınızı Girin" maxlength="15">
+        <button id="join-room-button">Odaya Katıl ve Mikrofonu Aç</button>
+        <p id="username-error"></p>
+    </div>
+
+    <div id="room-screen" class="screen">
+        <div class="room-container">
+            
+            <div class="room-main">
+                <div class="content-container">
+                    <div id="player" class="active"></div> 
+                    <iframe id="web-iframe" src="about:blank" title="Web Sitesi İçeriği"></iframe>
+                </div>
+
+                <div class="voice-controls">
+                    <button id="mic-toggle" class="mic-btn">Mikrofonu Kapat</button>
+                    <span id="mic-status">Durum: Mikrofon Açık</span>
+                    <button id="exit-room-button" class="mic-btn" style="background-color:#90A4AE; color: white;">Odadan Çık</button>
+                </div>
+
+                <div class="media-controls-container">
+                    <div style="display: flex;">
+                        <button id="tab-url" class="tab-button active">URL Yükle</button>
+                        <button id="tab-search" class="tab-button">YouTube Ara</button>
+                    </div>
+
+                    <form id="video-load-form" style="padding-top: 15px;">
+                        <input type="text" id="video-url-input" placeholder="YouTube veya Web Sitesi Linkini yapıştırın..." required>
+                        <button type="submit" id="load-video-button">Yükle</button>
+                    </form>
+
+                    <form id="search-form" style="display: none; padding-top: 15px;">
+                        <div>
+                            <input type="text" id="search-input" placeholder="YouTube'da video arayın..." required>
+                            <button type="submit" id="search-button">Ara</button>
+                        </div>
+                        <p style="font-size: 0.85em; color: #777; margin-top: 10px;">*Arama yaptıktan sonra yukarıdaki alanda YouTube arama sonuçları görünecektir. Beğendiğiniz videonun linkini kopyalayıp "URL Yükle" sekmesinden yapıştırın.</p>
+                    </form>
+                </div>
+            </div>
+
+            <div class="users-sidebar">
+                <h3>Online Kullanıcılar</h3>
+                <ul id="users-list">
+                    </ul>
+            </div>
+        </div>
+        
+        <div class="remote-audio-container" id="remote-audio-container"></div>
+    </div>
+
+    <script>
+        // JavaScript Başlangıcı 
+        
+        // --- 1. Socket.IO ve HTML Elemanları ---
+        const socket = io();
+
+        const usernameScreen = document.getElementById('username-screen');
+        const roomScreen = document.getElementById('room-screen');
+        const usernameInput = document.getElementById('username-input');
+        const joinRoomButton = document.getElementById('join-room-button');
+        const usersList = document.getElementById('users-list'); 
+        const micToggle = document.getElementById('mic-toggle');
+        const micStatus = document.getElementById('mic-status');
+
+        const videoLoadForm = document.getElementById('video-load-form');
+        const webIframe = document.getElementById('web-iframe');
+        const videoUrlInput = document.getElementById('video-url-input');
+        
+        // Yeni Arama Değişkenleri
+        const tabUrl = document.getElementById('tab-url');
+        const tabSearch = document.getElementById('tab-search');
+        const searchForm = document.getElementById('search-form');
+        const searchInput = document.getElementById('search-input');
+
+        let currentUsername = '';
+        let player; 
+        let isYouTubeReady = false;
+
+        // WebRTC Değişkenleri
+        let localStream;
+        const peers = {}; 
+        const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }]; 
+
+        // --- 2. WebRTC ve Mikrofon Yönetimi ---
+
+        async function startLocalStream() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                localStream = stream;
+                
+                micStatus.textContent = "Durum: Mikrofon Açık";
+                micToggle.textContent = "Mikrofonu Kapat";
+                micToggle.classList.remove('muted');
+                
+                // Var olan tüm peer'lara stream'i ekle
+                Object.values(peers).forEach(peer => {
+                    stream.getTracks().forEach(track => {
+                        peer.addTrack(track, stream);
+                    });
+                });
+                
+                return stream;
+            } catch (err) {
+                console.warn("Mikrofon erişimi reddedildi:", err);
+                micStatus.textContent = "Durum: Mikrofon KAPALI (Erişim Reddedildi)";
+                micToggle.textContent = "Mikrofonu Aç";
+                micToggle.classList.add('muted');
+            }
+        }
+        
+        function handleMicToggle() {
+            if (!localStream) {
+                alert("Önce mikrofon erişimini sağlamalısınız.");
+                return;
+            }
+            
+            const isMuted = micToggle.classList.contains('muted');
+
+            if (isMuted) {
+                localStream.getAudioTracks().forEach(track => track.enabled = true);
+                micToggle.classList.remove('muted');
+                micToggle.textContent = "Mikrofonu Kapat";
+                micStatus.textContent = "Durum: Mikrofon Açık";
+            } else {
+                localStream.getAudioTracks().forEach(track => track.enabled = false);
+                micToggle.classList.add('muted');
+                micToggle.textContent = "Mikrofonu Aç";
+                micStatus.textContent = "Durum: Mikrofon KAPALI";
+            }
+        }
+
+        // --- 3. WebRTC Bağlantı Fonksiyonları ---
+
+        function createPeerConnection(remoteId) {
+            const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+            peers[remoteId] = peer;
+
+            if (localStream) {
+                localStream.getTracks().forEach(track => {
+                    if (!peer.getSenders().find(sender => sender.track === track)) {
+                       peer.addTrack(track, localStream);
+                    }
+                });
+            }
+
+            peer.onicecandidate = (event) => {
+                if (event.candidate) {
+                    socket.emit('candidate', remoteId, event.candidate);
+                }
+            };
+
+            peer.ontrack = (event) => {
+                let remoteAudio = document.getElementById(`audio-${remoteId}`);
+                if (!remoteAudio) {
+                    remoteAudio = document.createElement('audio');
+                    remoteAudio.setAttribute('id', `audio-${remoteId}`);
+                    remoteAudio.autoplay = true;
+                    remoteAudio.controls = false; 
+                    document.getElementById('remote-audio-container').appendChild(remoteAudio);
+                }
+                remoteAudio.srcObject = event.streams[0];
+            };
+
+            return peer;
+        }
+
+        function removePeerConnection(remoteId) {
+            if (peers[remoteId]) {
+                peers[remoteId].close();
+                delete peers[remoteId];
+                
+                const audioEl = document.getElementById(`audio-${remoteId}`);
+                if (audioEl) audioEl.remove();
+            }
+        }
+
+        // --- 4. Video ve Senkronizasyon Yardımcı Fonksiyonları ---
+
+        function getVideoId(url) {
+            // YouTube URL'sini Video ID'ye çevirir
+            const regex = /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/)|youtu\.be\/|\/(?:embed\/|v\/|watch\?v=))([^&?\/#]+)/;
+            const match = url.match(regex);
+            return (match && match[1].length === 11) ? match[1] : null;
+        }
+        
+        function normalizeUrl(url) {
+            // Web sitesi URL'sini güvenli hale getirir
+            if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                url = 'https://' + url;
+            }
+            return url;
+        }
+
+        function loadContent(type, data) {
+            // Tüm içerikleri gizle
+            if(isYouTubeReady) { 
+                player.getIframe().classList.remove('active');
+            }
+            webIframe.classList.remove('active');
+            
+            if (type === 'youtube') {
+                if (isYouTubeReady) {
+                    player.loadVideoById(data.videoId, 0);
+                    player.getIframe().classList.add('active');
+                } 
+            } else if (type === 'web') {
+                // Arama sonuçları veya genel web sitesi
+                webIframe.src = data.url;
+                webIframe.classList.add('active');
+            }
+        }
+
+        // --- 5. YouTube API Yükleme Fonksiyonları ---
+
+        function loadYouTubeAPI() {
+            const tag = document.createElement('script');
+            tag.src = "https://www.youtube.com/iframe_api";
+            const firstScriptTag = document.getElementsByTagName('script')[0];
+            firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+        }
+
+        window.onYouTubeIframeAPIReady = function() {
+            player = new YT.Player('player', {
+                height: '100%',
+                width: '100%',
+                videoId: 'dQw4w9WgXcQ', 
+                events: {
+                    'onReady': onPlayerReady,
+                    'onStateChange': onPlayerStateChange
+                }
+            });
+            isYouTubeReady = true;
+        }
+
+        function onPlayerReady(event) {
+            if (currentUsername) {
+                // Oynatıcı hazır olduğunda mevcut durumu sor
+                socket.emit('requestContentState'); 
+            }
+        }
+
+        function onPlayerStateChange(event) {
+            if (currentUsername) { 
+                // Video durumu değiştiğinde sunucuya bildir
+                socket.emit('videoAction', {
+                    state: event.data,
+                    time: player.getCurrentTime(),
+                    username: currentUsername
+                });
+            }
+        }
+        
+        // --- 6. UI ve Kullanıcı Listesi Yönetimi ---
+
+        function updateUsersDisplay(users) {
+            usersList.innerHTML = ''; 
+            users.forEach(user => {
+                const li = document.createElement('li');
+                const dot = document.createElement('span');
+                dot.classList.add('user-dot');
+                li.appendChild(dot);
+                li.appendChild(document.createTextNode(user));
+                usersList.appendChild(li);
+            });
+        }
+
+        async function joinRoom() {
+            const username = usernameInput.value.trim();
+            if (username.length < 3) {
+                document.getElementById('username-error').textContent = 'Kullanıcı adı en az 3 karakter olmalıdır.';
+                return;
+            }
+
+            currentUsername = username;
+
+            await startLocalStream();
+            
+            socket.emit('joinRoom', currentUsername);
+
+            usernameScreen.classList.remove('active');
+            roomScreen.classList.add('active');
+        }
+
+        function exitRoom() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+            Object.values(peers).forEach(peer => peer.close());
+            window.location.reload(); 
+        }
+        
+        // --- 7. İçerik Yükleme ve Arama Olayları ---
+        
+        // URL Yapıştırma Formu
+        videoLoadForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            let url = videoUrlInput.value.trim();
+            
+            if (!url) return;
+
+            const videoId = getVideoId(url);
+            
+            if (videoId) {
+                // YouTube Linki
+                socket.emit('loadContent', { type: 'youtube', videoId: videoId, username: currentUsername });
+            } else {
+                // Genel Web Sitesi Linki
+                url = normalizeUrl(url); 
+                socket.emit('loadContent', { type: 'web', url: url, username: currentUsername });
+            }
+            videoUrlInput.value = '';
+        });
+        
+        // YouTube Arama Formu
+        searchForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const query = searchInput.value.trim();
+            if (query) {
+                // YouTube arama sonuçları sayfasını iframe olarak yükle
+                const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+                
+                socket.emit('loadContent', { 
+                    type: 'web', 
+                    url: searchUrl, 
+                    username: currentUsername 
+                });
+                searchInput.value = '';
+                alert("Arama sonuçları yukarıdaki alana yüklendi. Linki kopyalayıp URL Yükle sekmesinden yapıştırın.");
+            }
+        });
+
+        // Sekme Geçişleri
+        function switchTab(activeTab) {
+            if (activeTab === 'url') {
+                videoLoadForm.style.display = 'block';
+                searchForm.style.display = 'none';
+                tabUrl.classList.add('active');
+                tabSearch.classList.remove('active');
+            } else {
+                videoLoadForm.style.display = 'none';
+                searchForm.style.display = 'block';
+                tabSearch.classList.add('active');
+                tabUrl.classList.remove('active');
+            }
+        }
+        tabUrl.addEventListener('click', () => switchTab('url'));
+        tabSearch.addEventListener('click', () => switchTab('search'));
+
+        // --- 8. Socket.IO Dinleyicileri ---
+
+        // WebRTC Sinyalizasyon Dinleyicileri
+        socket.on('user-connected', async (remoteId) => {
+            const peer = createPeerConnection(remoteId);
+            const offer = await peer.createOffer();
+            await peer.setLocalDescription(offer);
+            socket.emit('offer', remoteId, peer.localDescription);
+        });
+
+        socket.on('offer', async (remoteId, description) => {
+            const peer = createPeerConnection(remoteId);
+            await peer.setRemoteDescription(description);
+            const answer = await peer.createAnswer();
+            await peer.setLocalDescription(answer);
+            socket.emit('answer', remoteId, peer.localDescription);
+        });
+
+        socket.on('answer', (remoteId, description) => {
+            peers[remoteId].setRemoteDescription(description);
+        });
+
+        socket.on('candidate', (remoteId, candidate) => {
+            const iceCandidate = new RTCIceCandidate(candidate);
+            peers[remoteId].addIceCandidate(iceCandidate).catch(e => console.error('Error adding received ice candidate:', e));
+        });
+
+        socket.on('user-disconnected', (remoteId) => {
+            removePeerConnection(remoteId);
+        });
+
+        // Video ve Kullanıcı Listesi Dinleyicileri
+        socket.on('loadContent', (data) => {
+            loadContent(data.type, data);
+        });
+
+        socket.on('syncVideo', (data) => {
+            if (player && data.type === 'youtube') {
+                const syncTime = data.time + (data.state === 1 ? 1 : 0);
+                
+                if (data.state === 1) { 
+                    player.seekTo(syncTime, true); 
+                    player.playVideo();
+                } else if (data.state === 2) { 
+                    player.seekTo(data.time, true); 
+                    player.pauseVideo();
+                }
+            }
+        });
+
+        socket.on('updateUsers', (users) => {
+            updateUsersDisplay(users);
+        });
+
+        // --- 9. Arayüz Olay Dinleyicileri ---
+        joinRoomButton.addEventListener('click', joinRoom);
+        usernameInput.addEventListener('keypress', (event) => { if (event.key === 'Enter') joinRoom(); });
+        document.getElementById('exit-room-button').addEventListener('click', exitRoom);
+        micToggle.addEventListener('click', handleMicToggle);
+
+        document.addEventListener('DOMContentLoaded', () => {
+            usernameInput.focus();
+            loadYouTubeAPI();
+            // Varsayılan olarak URL yükle sekmesini aktif et
+            switchTab('url'); 
+        });
+        
+        // JavaScript Bitişi
+    </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "senkronize-video-odasi",
+  "version": "1.0.0",
+  "description": "Senkronize Video ve WebRTC Sesli Görüşme Uygulaması",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2"
+  }
+}
